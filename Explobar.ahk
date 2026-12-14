@@ -1,6 +1,7 @@
 #Requires AutoHotkey v2.0
 #SingleInstance Force
 #Include ../#lib/descolada-AHK-v2-libraries/Lib/WinEvent.ahk
+#Include ../#lib/Functions.ahk
 
 /** Full path of the user-editable button configuration (created on first run). */
 global CONFIG_FILE_PATH := A_ScriptDir "\Explobar.ini"
@@ -91,9 +92,14 @@ HandleExplorerActive(hWnd, eventObj, dwmsEventTime) {
 }
 
 /**
- * Builds and shows the floating toolbar at the mouse pointer.
+ * Builds and shows the floating toolbar at configured coordinates or the mouse pointer.
  * 
  * @param {String} [hotkeyName] - Supplied by `Hotkey`; unused.
+ * @example
+ * ```ini
+ * ShowInMonitor=2
+ * ShowAtCoords=625,97
+ * ```
  */
 ShowToolbar(hotkeyName := "") {
   global activeToolbar
@@ -102,6 +108,21 @@ ShowToolbar(hotkeyName := "") {
   showWithoutSelection := IniRead(CONFIG_FILE_PATH, "Settings", "ShowWithoutSelection", "1") = "1"
   if !explorerContext.selectedPaths.Length && !showWithoutSelection
     return
+
+  monitorSetting := IniRead(CONFIG_FILE_PATH, "Settings", "ShowInMonitor", "__MISSING__")
+  coordinateSetting := IniRead(CONFIG_FILE_PATH, "Settings", "ShowAtCoords", "__MISSING__")
+  useConfiguredPosition := monitorSetting != "__MISSING__" && coordinateSetting != "__MISSING__"
+  if useConfiguredPosition {
+    monitorNumber := Integer(monitorSetting)
+    if monitorNumber < 1 || monitorNumber > MonitorGetCount()
+      throw ValueError("ShowInMonitor must be a valid monitor number.")
+    if !RegExMatch(coordinateSetting, "^\s*(-?\d+)\s*,\s*(-?\d+)\s*$", &coordinateMatch)
+      throw ValueError("ShowAtCoords must contain X,Y coordinates.")
+    configuredX := Integer(coordinateMatch[1])
+    configuredY := Integer(coordinateMatch[2])
+    MonitorGetWorkArea(monitorNumber, &workAreaLeft, &workAreaTop, &workAreaRight, &workAreaBottom)
+    workArea := { left: workAreaLeft, top: workAreaTop, right: workAreaRight, bottom: workAreaBottom }
+  }
 
   toolbar := Gui("+AlwaysOnTop -Caption +ToolWindow +Border", "Explobar")
   toolbar.MarginX := 4, toolbar.MarginY := 4
@@ -132,13 +153,18 @@ ShowToolbar(hotkeyName := "") {
   toolbar.OnEvent("Escape", (*) => CloseToolbar())
   activeToolbar := toolbar
 
-  ; Measure while hidden, then keep the toolbar inside the monitor under the mouse.
+  ; Measure while hidden, then keep the toolbar inside the selected work area.
   toolbar.Show("Hide AutoSize")
   WinGetPos(, , &toolbarWidth, &toolbarHeight, toolbar)
-  MouseGetPos(&mouseX, &mouseY)
-  workArea := GetWorkAreaAt(mouseX, mouseY)
-  toolbarX := Max(workArea.left, Min(mouseX, workArea.right - toolbarWidth))
-  toolbarY := Max(workArea.top, Min(mouseY + 12, workArea.bottom - toolbarHeight))
+  if useConfiguredPosition {
+    toolbarX := Max(workArea.left, Min(workArea.left + configuredX, workArea.right - toolbarWidth))
+    toolbarY := Max(workArea.top, Min(workArea.top + configuredY, workArea.bottom - toolbarHeight))
+  } else {
+    MouseGetPos(&mouseX, &mouseY)
+    workArea := GetWorkAreaAt(mouseX, mouseY)
+    toolbarX := Max(workArea.left, Min(mouseX, workArea.right - toolbarWidth))
+    toolbarY := Max(workArea.top, Min(mouseY + 12, workArea.bottom - toolbarHeight))
+  }
   toolbar.Show("x" toolbarX " y" toolbarY)
 }
 
@@ -269,6 +295,9 @@ CreateDefaultConfig() {
 Hotkey=^+Space
 ShowWithoutSelection=1
 ButtonsPerRow=6
+; Optional fixed position: set both keys; coordinates are offsets from the monitor work area.
+; ShowInMonitor=2
+; ShowAtCoords=625,97
 
 [Button.Terminal]
 Label=Terminal
