@@ -29,9 +29,10 @@ HotIfWinActive "ahk_class CabinetWClass"
 Hotkey IniRead(CONFIG_FILE_PATH, "Settings", "Hotkey", "^+Space"), ShowToolbar
 HotIf
 
+GroupAddWrapper("WhenToShow", "ahk_class CabinetWClass", "Explobar MainWindow")
 WinEvent.Active((*) => ShowToolbar(), "ahk_class CabinetWClass")
+WinEvent.NotActive(HandleCloseToolbar, "ahk_group WhenToShow")
 
-OnMessage 0x0006, HandleToolbarActivation  ; WM_ACTIVATE
 SetTimer TrackCurrentFolder, 1000
 A_TrayMenu.Add "Edit Explobar config", (*) => Run('notepad.exe "' CONFIG_FILE_PATH '"')
 
@@ -120,7 +121,7 @@ ShowToolbar(hotkeyName := "") {
     workArea := { left: workAreaLeft, top: workAreaTop, right: workAreaRight, bottom: workAreaBottom }
   }
 
-  toolbar := Gui("+AlwaysOnTop -Caption +ToolWindow +Border", "Explobar")
+  toolbar := Gui("+AlwaysOnTop -Caption +ToolWindow +Border", "Explobar MainWindow")
   toolbar.MarginX := 4, toolbar.MarginY := 4
   toolbar.SetFont("s9" (isDarkTheme ? " cWhite" : ""), "Segoe UI")
   if isDarkTheme
@@ -161,30 +162,41 @@ ShowToolbar(hotkeyName := "") {
     toolbarX := Max(workArea.left, Min(mouseX, workArea.right - toolbarWidth))
     toolbarY := Max(workArea.top, Min(mouseY + 12, workArea.bottom - toolbarHeight))
   }
-  toolbar.Show("NoActivate " "x" toolbarX " y" toolbarY)
-}
-
-/** Destroys the toolbar if one is open. */
-CloseToolbar() {
-  global activeToolbar
-  if activeToolbar {
-    toolbarToDestroy := activeToolbar
-    activeToolbar := 0
-    toolbarToDestroy.Destroy()
-  }
+  toolbar.Show(Join(" ", , ["NoActivate", "x" toolbarX, "y" toolbarY]))
 }
 
 /**
- * `WM_ACTIVATE` handler that dismisses the toolbar when it loses focus.
+ * Closes the toolbar after focus leaves both Explorer and the toolbar.
  * 
- * @param {Integer} wParam - Low word is `0` on deactivation.
- * @param {Integer} lParam - Unused.
- * @param {Integer} message - Unused.
- * @param {Integer} windowHwnd - Window receiving the message.
+ * @param {Integer} hWnd - Window handle that lost the active state.
+ * @param {Object} eventObj - WinEvent hook that detected the state change.
+ * @param {Integer} dwmsEventTime - Event time in milliseconds.
+ * @example
+ * ```ahk
+ * WinEvent.NotActive(HandleCloseToolbar, "ahk_group WhenToShow")
+ * ```
  */
-HandleToolbarActivation(wParam, lParam, message, windowHwnd) {
-  if activeToolbar && windowHwnd = activeToolbar.Hwnd && !(wParam & 0xFFFF)
-    SetTimer CloseToolbar, -1
+HandleCloseToolbar(hWnd, eventObj, dwmsEventTime) {
+  if (WinActive("ahk_group WhenToShow"))
+    return
+  CloseToolbar()
+}
+
+/**
+ * Destroys the current toolbar, if one is open.
+ * 
+ * @example
+ * ```ahk
+ * CloseToolbar()
+ * ```
+ */
+CloseToolbar() {
+  global activeToolbar
+  toolbarToDestroy := activeToolbar
+  if !IsObject(toolbarToDestroy)
+    return
+  activeToolbar := 0
+  toolbarToDestroy.Destroy()
 }
 
 /**
