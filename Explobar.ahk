@@ -29,7 +29,7 @@ HotIfWinActive "ahk_class CabinetWClass"
 Hotkey IniRead(CONFIG_FILE_PATH, "Settings", "Hotkey", "^+Space"), ShowToolbar
 HotIf
 
-WinEvent.Active(HandleExplorerActive, "ahk_class CabinetWClass")
+WinEvent.Active((*) => ShowToolbar(), "ahk_class CabinetWClass")
 
 OnMessage 0x0006, HandleToolbarActivation  ; WM_ACTIVATE
 SetTimer TrackCurrentFolder, 1000
@@ -86,10 +86,6 @@ GetExplorerContext(explorerHwnd) {
 }
 
 ; ───────────────────────────────── Toolbar ──────────────────────────────────
-
-HandleExplorerActive(hWnd, eventObj, dwmsEventTime) {
-  ShowToolbar()
-}
 
 /**
  * Builds and shows the floating toolbar at configured coordinates or the mouse pointer.
@@ -165,7 +161,7 @@ ShowToolbar(hotkeyName := "") {
     toolbarX := Max(workArea.left, Min(mouseX, workArea.right - toolbarWidth))
     toolbarY := Max(workArea.top, Min(mouseY + 12, workArea.bottom - toolbarHeight))
   }
-  toolbar.Show("x" toolbarX " y" toolbarY)
+  toolbar.Show("NoActivate " "x" toolbarX " y" toolbarY)
 }
 
 /** Destroys the toolbar if one is open. */
